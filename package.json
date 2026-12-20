@@ -1,12 +1,12 @@
-
 {
-  "name": "anurag-tv",
+  "name": "anurag-tv2",
   "version": "2.0.0",
   "type": "module",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.57.0",
     "express": "^4.21.2",
     "cors": "^2.8.5",
     "multer": "^1.4.5-lts.2"
