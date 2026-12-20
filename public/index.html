@@ -299,7 +299,70 @@ function renderVideos(items,box){
 }
 
 // Play YouTube videos in official embed player
+
 function playVideo(v){
+ const playerBox=$("playerBox");
+ const rawUrl=v.url||v.video_url||"";
+ let videoId=v.youtube_id||"";
+
+ // URL से YouTube ID निकालें
+ if(!videoId && rawUrl){
+   try{
+     const u=new URL(rawUrl);
+     if(u.hostname.includes("youtu.be")){
+       videoId=u.pathname.split("/").filter(Boolean)[0];
+     }else if(u.hostname.includes("youtube.com")){
+       videoId=u.searchParams.get("v")||
+         u.pathname.split("/").filter(Boolean).pop();
+     }
+   }catch(e){}
+ }
+
+ hideSections();
+ $("homeSection").classList.remove("hidden");
+ playerBox.innerHTML="";
+ playerBox.classList.remove("hidden");
+
+ if(v.source==="youtube"||videoId){
+   if(!videoId){
+     playerBox.textContent="YouTube Video ID नहीं मिला।";
+     return;
+   }
+
+   const frame=document.createElement("iframe");
+   frame.src="https://www.youtube-nocookie.com/embed/"+
+     encodeURIComponent(videoId);
+   frame.title=v.title||"YouTube Video";
+   frame.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+   frame.allowFullscreen=true;
+   frame.referrerPolicy="strict-origin-when-cross-origin";
+   playerBox.appendChild(frame);
+ }else if(rawUrl){
+   const video=document.createElement("video");
+   video.src=rawUrl;
+   video.controls=true;
+   video.playsInline=true;
+   playerBox.appendChild(video);
+ }else{
+   playerBox.textContent="वीडियो लिंक उपलब्ध नहीं है।";
+   return;
+ }
+
+ const title=document.createElement("h3");
+ title.textContent=v.title||"Video";
+ playerBox.appendChild(title);
+
+ const back=document.createElement("button");
+ back.textContent="← सभी वीडियो";
+ back.onclick=()=>{
+   playerBox.classList.add("hidden");
+   playerBox.innerHTML="";
+   loadVideos();
+ };
+ playerBox.appendChild(back);
+
+ window.scrollTo({top:0,behavior:"smooth"});
+}
  const playerBox=$("playerBox");
  const url=v.url||v.video_url;
 
