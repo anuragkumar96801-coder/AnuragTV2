@@ -5,190 +5,381 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Anurag TV 2</title>
-<link rel="stylesheet" href="style.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0f0f0f;color:white;font-family:Arial}
-header{height:60px;background:#181818;display:flex;align-items:center;justify-content:space-between;padding:10px;position:sticky;top:0;z-index:2}
-.logo{font-size:21px;font-weight:bold;color:#ff3030}
-input{background:#252525;border:1px solid #555;color:white;padding:10px;border-radius:20px;max-width:160px;width:100%}
+header{min-height:60px;background:#181818;display:flex;align-items:center;gap:8px;padding:10px;position:sticky;top:0;z-index:2}
+.logo{font-size:20px;font-weight:bold;color:#ff3030;white-space:nowrap}
+#search{min-width:0;flex:1}
+input{background:#252525;border:1px solid #555;color:white;padding:11px;border-radius:20px;width:100%}
 button{background:#ff3030;color:white;border:0;padding:10px 14px;border-radius:20px;cursor:pointer}
 main{padding:15px;padding-bottom:90px}
 nav{display:flex;justify-content:space-around;background:#181818;padding:10px;position:fixed;bottom:0;width:100%;z-index:3}
 nav button{background:transparent}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
 .card{background:#202020;border-radius:12px;padding:12px;cursor:pointer}
-.thumb{height:140px;background:#303030;display:flex;align-items:center;justify-content:center;font-size:40px}
-#message{color:#aaa}
+.thumb{height:150px;background:#303030;display:flex;align-items:center;justify-content:center;font-size:45px;border-radius:8px;overflow:hidden}
+.thumb video{width:100%;height:100%;object-fit:cover}
 .panel{background:#202020;padding:15px;border-radius:12px;margin:15px 0}
-.panel input{max-width:100%;width:100%;margin:6px 0}
-.hidden{display:none}
+.panel input{margin:7px 0}
+.hidden{display:none!important}
+#message,#authMessage,#uploadMessage{color:#bbb}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+@media(max-width:430px){
+ .logo{font-size:16px}
+ header{gap:5px;padding:8px}
+ header button{padding:9px}
+ .grid{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
+
 <header>
-<div class="logo">▶ Anurag TV 2</div>
-<input id="search" placeholder="वीडियो खोजें">
-<button onclick="searchVideos()">खोजें</button>
+  <div class="logo">▶ Anurag TV 2</div>
+  <input id="search" placeholder="वीडियो खोजें">
+  <button onclick="searchVideos()">खोजें</button>
 </header>
 
 <main>
-<div class="panel" id="authPanel">
-<h2>खाता बनाएँ / Login</h2>
-<input id="name" placeholder="आपका नाम">
-<input id="email" type="email" placeholder="Email">
-<input id="password" type="password" placeholder="Password (कम से कम 8 अक्षर)">
-<button onclick="signup()">Signup</button>
-<button onclick="login()">Login</button>
-<p id="authMessage"></p>
-</div>
 
-<div class="panel hidden" id="uploadPanel">
-<h2>वीडियो अपलोड करें</h2>
-<input id="videoTitle" placeholder="वीडियो का नाम">
-<input id="videoDescription" placeholder="वीडियो के बारे में">
-<input id="videoFile" type="file" accept="video/*">
-<button onclick="uploadVideo()">Upload</button>
-<p id="uploadMessage"></p>
-</div>
+  <div class="panel hidden" id="authPanel">
+    <h2>खाता बनाएँ / Login</h2>
+    <input id="name" placeholder="आपका नाम">
+    <input id="email" type="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <div class="actions">
+      <button onclick="signup()">Signup</button>
+      <button onclick="login()">Login</button>
+      <button onclick="closeProfile()">बंद करें</button>
+    </div>
+    <p id="authMessage"></p>
+  </div>
 
-<h2>आपके लिए वीडियो</h2>
-<div class="grid" id="videos"></div>
-<p id="message">वीडियो लोड हो रहे हैं...</p>
+  <div class="panel hidden" id="uploadPanel">
+    <h2>वीडियो अपलोड करें</h2>
+    <input id="videoTitle" placeholder="वीडियो का नाम">
+    <input id="videoDescription" placeholder="वीडियो के बारे में">
+    <input id="videoFile" type="file" accept="video/*">
+    <button onclick="uploadVideo()">Upload</button>
+    <p id="uploadMessage"></p>
+  </div>
+
+  <div id="homeSection">
+    <h2>आपके लिए वीडियो</h2>
+    <div class="grid" id="videos"></div>
+    <p id="message">वीडियो लोड हो रहे हैं...</p>
+  </div>
+
+  <div id="shortsSection" class="hidden">
+    <h2>▶ Shorts</h2>
+    <div class="grid" id="shorts"></div>
+    <p id="shortsMessage"></p>
+  </div>
+
+  <div id="profileSection" class="hidden">
+    <h2>आपका Profile</h2>
+    <div class="panel" id="profileInfo">
+      <p>आप Login नहीं हैं।</p>
+      <button onclick="openLogin()">Login / Signup</button>
+    </div>
+    <button id="logoutButton" class="hidden" onclick="logout()">Logout</button>
+  </div>
+
 </main>
 
 <nav>
-<button onclick="loadVideos()">⌂ Home</button>
-<button onclick="showShorts()">▶ Shorts</button>
-<button onclick="showUpload()">＋ Upload</button>
-<button onclick="showProfile()">● Profile</button>
+  <button onclick="showHome()">⌂ Home</button>
+  <button onclick="showShorts()">▶ Shorts</button>
+  <button onclick="showUpload()">＋ Upload</button>
+  <button onclick="showProfile()">● Profile</button>
 </nav>
 
 <script>
 let allVideos=[];
 let token=localStorage.getItem("anurag_token")||"";
 
+function hideSections(){
+ document.getElementById("homeSection").classList.add("hidden");
+ document.getElementById("shortsSection").classList.add("hidden");
+ document.getElementById("profileSection").classList.add("hidden");
+ document.getElementById("authPanel").classList.add("hidden");
+ document.getElementById("uploadPanel").classList.add("hidden");
+}
+
+function showHome(){
+ hideSections();
+ document.getElementById("homeSection").classList.remove("hidden");
+ loadVideos();
+}
+
+function openLogin(){
+ hideSections();
+ document.getElementById("profileSection").classList.remove("hidden");
+ document.getElementById("authPanel").classList.remove("hidden");
+}
+
+function closeProfile(){
+ document.getElementById("authPanel").classList.add("hidden");
+}
+
+function showProfile(){
+ hideSections();
+ document.getElementById("profileSection").classList.remove("hidden");
+ updateProfile();
+}
+
+function updateProfile(){
+ const info=document.getElementById("profileInfo");
+ const logoutButton=document.getElementById("logoutButton");
+
+ if(token){
+   info.innerHTML="<p>आप Login हैं। अब आप वीडियो अपलोड कर सकते हैं।</p>";
+   logoutButton.classList.remove("hidden");
+ }else{
+   info.innerHTML='<p>आप Login नहीं हैं।</p><button onclick="openLogin()">Login / Signup</button>';
+   logoutButton.classList.add("hidden");
+ }
+}
+
 async function signup(){
  const name=document.getElementById("name").value.trim();
  const email=document.getElementById("email").value.trim();
  const password=document.getElementById("password").value;
  const msg=document.getElementById("authMessage");
- msg.textContent="कृपया प्रतीक्षा करें...";
+
+ if(!name||!email||password.length<8){
+   msg.textContent="नाम, सही Email और कम से कम 8 अक्षर का Password डालें।";
+   return;
+ }
+
+ msg.textContent="Signup हो रहा है...";
+
  try{
-  const r=await fetch("/api/signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,email,password})});
-  const d=await r.json();
-  if(!r.ok)throw Error(d.error||"Signup नहीं हुआ");
-  if(d.token){token=d.token;localStorage.setItem("anurag_token",token);}
-  msg.textContent=d.message||"Signup सफल!";
-  checkLogin();
- }catch(e){msg.textContent=e.message;}
+   const r=await fetch("/api/signup",{
+     method:"POST",
+     headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({name,email,password})
+   });
+   const d=await r.json();
+   if(!r.ok)throw Error(d.error||"Signup नहीं हुआ");
+
+   if(d.token){
+     token=d.token;
+     localStorage.setItem("anurag_token",token);
+     msg.textContent="Signup सफल!";
+     afterLogin();
+   }else{
+     msg.textContent=d.message||"Signup सफल। Login करने से पहले Email Verify करें।";
+   }
+ }catch(e){
+   msg.textContent=e.message;
+ }
 }
 
 async function login(){
  const email=document.getElementById("email").value.trim();
  const password=document.getElementById("password").value;
  const msg=document.getElementById("authMessage");
+
+ if(!email||!password){
+   msg.textContent="Email और Password डालें।";
+   return;
+ }
+
  msg.textContent="Login हो रहा है...";
+
  try{
-  const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
-  const d=await r.json();
-  if(!r.ok)throw Error(d.error||"Login नहीं हुआ");
-  token=d.token;
-  localStorage.setItem("anurag_token",token);
-  msg.textContent="Login सफल!";
-  checkLogin();
- }catch(e){msg.textContent=e.message;}
+   const r=await fetch("/api/login",{
+     method:"POST",
+     headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({email,password})
+   });
+   const d=await r.json();
+   if(!r.ok)throw Error(d.error||"Login नहीं हुआ");
+   if(!d.token)throw Error("Login token नहीं मिला।");
+
+   token=d.token;
+   localStorage.setItem("anurag_token",token);
+   msg.textContent="Login सफल!";
+   afterLogin();
+ }catch(e){
+   msg.textContent=e.message;
+ }
 }
 
-function checkLogin(){
- document.getElementById("uploadPanel").classList.toggle("hidden",!token);
+function afterLogin(){
+ document.getElementById("authPanel").classList.add("hidden");
+ document.getElementById("uploadPanel").classList.remove("hidden");
+ updateProfile();
+}
+
+function logout(){
+ token="";
+ localStorage.removeItem("anurag_token");
+ document.getElementById("uploadPanel").classList.add("hidden");
+ document.getElementById("authPanel").classList.add("hidden");
+ updateProfile();
+ showHome();
 }
 
 async function loadVideos(){
  const box=document.getElementById("videos");
  const msg=document.getElementById("message");
  msg.textContent="वीडियो लोड हो रहे हैं...";
+
  try{
-  const r=await fetch("/api/videos");
-  if(!r.ok)throw Error("वीडियो लोड नहीं हुए");
-  allVideos=await r.json();
-  renderVideos(allVideos);
- }catch(e){msg.textContent=e.message;}
+   const r=await fetch("/api/videos");
+   if(!r.ok)throw Error("वीडियो लोड नहीं हुए।");
+   const d=await r.json();
+   allVideos=Array.isArray(d)?d:(d.videos||[]);
+   renderVideos(allVideos,box);
+   msg.textContent=allVideos.length?"":"अभी कोई वीडियो नहीं है।";
+ }catch(e){
+   msg.textContent=e.message;
+ }
 }
 
-function renderVideos(items){
- const box=document.getElementById("videos");
+function renderVideos(items,box){
  box.innerHTML="";
- document.getElementById("message").textContent=items.length?"":"अभी कोई वीडियो नहीं है।";
+
  items.forEach(v=>{
-  const card=document.createElement("div");
-  card.className="card";
-  const thumb=document.createElement("div");
-  thumb.className="thumb";
-  thumb.textContent="▶";
-  const title=document.createElement("h3");
-  title.textContent=v.title||"Video";
-  const info=document.createElement("p");
-  info.textContent=(v.creator||"Creator")+" · "+(v.views||0)+" views";
-  card.append(thumb,title,info);
-  card.onclick=()=>playVideo(v);
-  box.append(card);
+   const card=document.createElement("div");
+   card.className="card";
+
+   const thumb=document.createElement("div");
+   thumb.className="thumb";
+   thumb.textContent="▶";
+
+   const title=document.createElement("h3");
+   title.textContent=v.title||"Video";
+
+   const info=document.createElement("p");
+   info.textContent=(v.creator||"Creator")+" · "+(v.views||0)+" views";
+
+   card.append(thumb,title,info);
+   card.onclick=()=>playVideo(v);
+   box.append(card);
  });
 }
 
 function playVideo(v){
- if(!v.url){alert("वीडियो लिंक उपलब्ध नहीं है");return;}
+ const url=v.url||v.video_url;
+ if(!url){
+   alert("वीडियो लिंक उपलब्ध नहीं है।");
+   return;
+ }
+
+ hideSections();
+ const home=document.getElementById("homeSection");
+ home.classList.remove("hidden");
+
  const box=document.getElementById("videos");
  box.innerHTML="";
+
  const player=document.createElement("video");
- player.src=v.url;
+ player.src=url;
  player.controls=true;
  player.autoplay=true;
- player.style="width:100%;max-height:65vh";
+ player.playsInline=true;
+ player.style="width:100%;max-height:70vh;background:#000";
  box.append(player);
+
+ const title=document.createElement("h3");
+ title.textContent=v.title||"Video";
+ box.append(title);
+
+ const back=document.createElement("button");
+ back.textContent="← सभी वीडियो";
+ back.onclick=loadVideos;
+ box.append(back);
 }
 
 function searchVideos(){
- const q=document.getElementById("search").value.toLowerCase();
- renderVideos(allVideos.filter(v=>(v.title+" "+v.description+" "+v.creator).toLowerCase().includes(q)));
+ const q=document.getElementById("search").value.toLowerCase().trim();
+ hideSections();
+ document.getElementById("homeSection").classList.remove("hidden");
+
+ const filtered=allVideos.filter(v=>
+   ((v.title||"")+" "+(v.description||"")+" "+(v.creator||""))
+   .toLowerCase().includes(q)
+ );
+
+ renderVideos(filtered,document.getElementById("videos"));
+ document.getElementById("message").textContent=
+   filtered.length?"":"कोई वीडियो नहीं मिला।";
+}
+
+function showShorts(){
+ hideSections();
+ document.getElementById("shortsSection").classList.remove("hidden");
+
+ const shorts=allVideos.filter(v=>
+   v.video_type==="short" || v.type==="short"
+ );
+
+ renderVideos(shorts,document.getElementById("shorts"));
+ document.getElementById("shortsMessage").textContent=
+   shorts.length?"":"अभी कोई Short उपलब्ध नहीं है।";
 }
 
 function showUpload(){
- if(!token){alert("पहले Login करें");return;}
+ if(!token){
+   alert("वीडियो Upload करने के लिए पहले Login करें।");
+   openLogin();
+   return;
+ }
+
+ hideSections();
  document.getElementById("uploadPanel").classList.remove("hidden");
  document.getElementById("uploadPanel").scrollIntoView({behavior:"smooth"});
 }
 
 async function uploadVideo(){
+ if(!token){
+   alert("पहले Login करें।");
+   return;
+ }
+
  const file=document.getElementById("videoFile").files[0];
  const title=document.getElementById("videoTitle").value.trim();
  const description=document.getElementById("videoDescription").value.trim();
  const msg=document.getElementById("uploadMessage");
- if(!file||!title){msg.textContent="वीडियो और नाम चुनें";return;}
+
+ if(!file||!title){
+   msg.textContent="वीडियो और उसका नाम चुनें।";
+   return;
+ }
+
  const form=new FormData();
  form.append("video",file);
  form.append("title",title);
  form.append("description",description);
- msg.textContent="अपलोड हो रहा है...";
+
+ msg.textContent="वीडियो अपलोड हो रहा है...";
+
  try{
-  const r=await fetch("/api/videos",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
-  const d=await r.json();
-  if(!r.ok)throw Error(d.error||"Upload असफल");
-  msg.textContent="वीडियो अपलोड हो गया!";
-  loadVideos();
- }catch(e){msg.textContent=e.message;}
+   const r=await fetch("/api/videos",{
+     method:"POST",
+     headers:{Authorization:"Bearer "+token},
+     body:form
+   });
+   const d=await r.json();
+   if(!r.ok)throw Error(d.error||"Upload असफल हुआ।");
+
+   msg.textContent="वीडियो अपलोड हो गया!";
+   document.getElementById("videoTitle").value="";
+   document.getElementById("videoDescription").value="";
+   document.getElementById("videoFile").value="";
+   await loadVideos();
+ }catch(e){
+   msg.textContent=e.message;
+ }
 }
 
-function showShorts(){
- alert("Shorts feed अभी तैयार नहीं है।");
-}
-function showProfile(){
- if(!token){alert("पहले Login करें");return;}
- alert("आप Login हैं।");
-}
-
-checkLogin();
+updateProfile();
 loadVideos();
 </script>
+
 </body>
 </html>
