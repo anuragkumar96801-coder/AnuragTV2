@@ -3,258 +3,422 @@ import express from "express";
 import cors from "cors";
 import multer from "multer";
 import path from "node:path";
-import fs from "node:fs";
-import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { createClient } from "@supabase/supabase-js";
+import crypto from "node:crypto";
 
 const app = express();
 const PORT = process.env.PORT || 10000;
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.dirname(fileURLToPath(import.meta.url));
 
-const publicDir = path.join(__dirname, "public");
-const uploadDir = path.join(__dirname, "uploads");
-const dataDir = path.join(__dirname, "data");
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY;
 
-for (const dir of [publicDir, uploadDir, dataDir]) {
-  fs.mkdirSync(dir, { recursive: true });
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  throw new Error("Supabase environment variables are missing");
 }
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
-app.use(express.static(publicDir));
-app.use("/uploads", express.static(uploadDir));
-
-const dbFile = path.join(dataDir, "database.json");
-
-function loadDB() {
-  try {
-    return JSON.parse(fs.readFileSync(dbFile, "utf8"));
-  } catch {
-    return { users: [], videos: [], comments: [], subscriptions: [] };
-  }
-}
-
-let db = loadDB();
-
-function saveDB() {
-  fs.writeFileSync(dbFile, JSON.stringify(db, null, 2));
-}
-
-function id() {
-  return crypto.randomUUID();
-}
-
-function safeUser(user) {
-  const { password, ...result } = user;
-  return result;
-}
-
-function auth(req, res, next) {
-  const token = req.headers.authorization?.replace("Bearer ", "");
-  const user = db.users.find(u => u.token === token);
-
-  if (!user) {
-    return res.status(401).json({ error: "Login required" });
-  }
-
-  req.user = user;
-  next();
-}
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `${id()}${ext}`);
-  }
-});
+app.use(express.static(path.join(root, "public")));
 
 const upload = multer({
-  storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     cb(null, file.mimetype.startsWith("video/"));
   }
 });
 
-// Server status
+function userClient(token) {
+  return createClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: {
+      headers: { Authorization: `Bearer ${token}` }
+    }
+  });
+}
+
+async function auth(req, res, next) {
+  try {
+    const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
+    if (!token) {
+      return res.status(401).json({ error: "Login required" });
+    }
+
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || !data.user) {
+      return res.status(401).json({ error: "Invalid login" });
+    }
+
+    req.user = data.user;
+    req.sb = userClient(token);
+    next();
+  } catch {
+    res.status(401).json({ error: "Authentication failed" });
+  }
+}
+
+function fail(res, error) {
+  console.error(error);
+  res.status(400).json({ error: error.message || "Request failed" });
+}
+
 app.get("/api/status", (req, res) => {
-  res.json({ app: "Anurag TV", status: "online" });
+  res.json({ app: "Anurag TV 2", status: "online" });
 });
 
 // Signup
-app.post("/api/signup", (req, res) => {
-  const { name, email, password } = req.body;
+app.post("/api/signup", async (req, res) => {
+  try {
+    const { name, email, password } = req.body;
 
-  if (!name || !email || !password || password.length < 8) {
-    return res.status(400).json({ error: "Valid details required; password must be at least 8 characters." });
+    if (!name || !email || !password || password.length < 8) {
+      return res.status(400).json({
+        error: "Name, email and password (minimum 8 characters) required"
+      });
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email: String(email).trim().toLowerCase(),
+      password,
+      options: {
+        data: { full_name: String(name).slice(0, 80) }
+      }
+    });
+
+    if (error) throw error;
+
+    if (!data.session) {
+      return res.json({
+        message: "Signup successful. Please verify your email to log in."
+      });
+    }
+
+    const sb = userClient(data.session.access_token);
+
+    await sb.from("profiles").upsert({
+      id: data.user.id,
+      full_name: String(name).slice(0, 80)
+    });
+
+    await sb.from("channels").upsert({
+      user_id: data.user.id,
+      channel_name: String(name).slice(0, 80)
+    }, { onConflict: "user_id" });
+
+    res.status(201).json({
+      token: data.session.access_token,
+      user: { id: data.user.id, name }
+    });
+  } catch (error) {
+    fail(res, error);
   }
-
-  if (db.users.some(u => u.email === email.toLowerCase())) {
-    return res.status(409).json({ error: "Email already registered" });
-  }
-
-  const user = {
-    id: id(),
-    name,
-    email: email.toLowerCase(),
-    password,
-    token: crypto.randomBytes(32).toString("hex"),
-    createdAt: new Date().toISOString()
-  };
-
-  db.users.push(user);
-  saveDB();
-
-  res.json({ token: user.token, user: safeUser(user) });
 });
 
 // Login
-app.post("/api/login", (req, res) => {
-  const { email, password } = req.body;
-  const user = db.users.find(
-    u => u.email === String(email || "").toLowerCase() &&
-         u.password === password
-  );
+app.post("/api/login", async (req, res) => {
+  try {
+    const { email, password } = req.body;
 
-  if (!user) return res.status(401).json({ error: "Invalid login" });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: String(email || "").trim().toLowerCase(),
+      password: String(password || "")
+    });
 
-  user.token = crypto.randomBytes(32).toString("hex");
-  saveDB();
+    if (error) throw error;
 
-  res.json({ token: user.token, user: safeUser(user) });
-});
-
-// Current profile
-app.get("/api/me", auth, (req, res) => {
-  res.json(safeUser(req.user));
-});
-
-// Upload video
-app.post("/api/videos", auth, upload.single("video"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "Video file required" });
+    res.json({
+      token: data.session.access_token,
+      user: {
+        id: data.user.id,
+        name: data.user.user_metadata?.full_name || "Creator"
+      }
+    });
+  } catch (error) {
+    res.status(401).json({ error: "Login failed. Check email and password." });
   }
-
-  const video = {
-    id: id(),
-    title: String(req.body.title || "Untitled video").slice(0, 120),
-    description: String(req.body.description || "").slice(0, 2000),
-    filename: req.file.filename,
-    url: `/uploads/${req.file.filename}`,
-    userId: req.user.id,
-    creator: req.user.name,
-    likes: [],
-    views: 0,
-    createdAt: new Date().toISOString()
-  };
-
-  db.videos.unshift(video);
-  saveDB();
-  res.status(201).json(video);
 });
 
-// Video feed and search
-app.get("/api/videos", (req, res) => {
-  const q = String(req.query.q || "").toLowerCase();
-  const videos = db.videos.filter(v =>
-    `${v.title} ${v.description} ${v.creator}`.toLowerCase().includes(q)
-  );
+// Current user
+app.get("/api/me", auth, async (req, res) => {
+  const { data, error } = await req.sb
+    .from("profiles")
+    .select("*")
+    .eq("id", req.user.id)
+    .maybeSingle();
 
-  res.json(videos);
+  if (error) return fail(res, error);
+
+  res.json({
+    id: req.user.id,
+    name: data?.full_name || req.user.user_metadata?.full_name || "Creator",
+    email: req.user.email
+  });
 });
 
-// Video details and view count
-app.get("/api/videos/:id", (req, res) => {
-  const video = db.videos.find(v => v.id === req.params.id);
-  if (!video) return res.status(404).json({ error: "Video not found" });
+// Upload video or short
+app.post("/api/videos", auth, upload.single("video"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: "Video file required" });
+    }
 
-  video.views++;
-  saveDB();
-  res.json(video);
+    const sb = req.sb;
+    const ext = path.extname(req.file.originalname).toLowerCase() || ".mp4";
+    const filePath = `${req.user.id}/${crypto.randomUUID()}${ext}`;
+
+    const { error: uploadError } = await sb.storage
+      .from("videos")
+      .upload(filePath, req.file.buffer, {
+        contentType: req.file.mimetype,
+        upsert: false
+      });
+
+    if (uploadError) throw uploadError;
+
+    const { data, error } = await sb.from("videos").insert({
+      user_id: req.user.id,
+      title: String(req.body.title || "Untitled video").slice(0, 120),
+      description: String(req.body.description || "").slice(0, 2000),
+      video_url: filePath,
+      video_type: req.body.video_type === "short" ? "short" : "video"
+    }).select().single();
+
+    if (error) {
+      await sb.storage.from("videos").remove([filePath]);
+      throw error;
+    }
+
+    const { data: signed } = await sb.storage
+      .from("videos")
+      .createSignedUrl(filePath, 3600);
+
+    res.status(201).json({
+      id: data.id,
+      title: data.title,
+      description: data.description,
+      url: signed?.signedUrl,
+      creator: req.user.user_metadata?.full_name || "Creator",
+      views: data.views,
+      video_type: data.video_type
+    });
+  } catch (error) {
+    fail(res, error);
+  }
 });
 
-// Like / Unlike
-app.post("/api/videos/:id/like", auth, (req, res) => {
-  const video = db.videos.find(v => v.id === req.params.id);
-  if (!video) return res.status(404).json({ error: "Video not found" });
+// Feed and search
+app.get("/api/videos", async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim();
 
-  const index = video.likes.indexOf(req.user.id);
-  if (index >= 0) video.likes.splice(index, 1);
-  else video.likes.push(req.user.id);
+    let query = supabase.from("videos")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
 
-  saveDB();
-  res.json({ likes: video.likes.length, liked: index < 0 });
+    if (q) query = query.ilike("title", `%${q}%`);
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    const videos = await Promise.all(data.map(async video => {
+      const { data: signed } = await supabase.storage
+        .from("videos")
+        .createSignedUrl(video.video_url, 3600);
+
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", video.user_id)
+        .maybeSingle();
+
+      return {
+        id: video.id,
+        title: video.title,
+        description: video.description,
+        url: signed?.signedUrl,
+        creator: profile?.full_name || "Creator",
+        views: video.views,
+        video_type: video.video_type
+      };
+    }));
+
+    res.json(videos);
+  } catch (error) {
+    fail(res, error);
+  }
 });
 
-// Comments
-app.get("/api/videos/:id/comments", (req, res) => {
-  res.json(db.comments.filter(c => c.videoId === req.params.id));
+// Video details and views
+app.get("/api/videos/:id", async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from("videos")
+      .select("*")
+      .eq("id", req.params.id)
+      .single();
+
+    if (error) throw error;
+
+    await supabase.from("videos")
+      .update({ views: (data.views || 0) + 1 })
+      .eq("id", data.id);
+
+    const { data: signed } = await supabase.storage
+      .from("videos")
+      .createSignedUrl(data.video_url, 3600);
+
+    res.json({ ...data, url: signed?.signedUrl });
+  } catch (error) {
+    res.status(404).json({ error: "Video not found" });
+  }
 });
 
-app.post("/api/videos/:id/comments", auth, (req, res) => {
-  const video = db.videos.find(v => v.id === req.params.id);
+// Like / unlike
+app.post("/api/videos/:id/like", auth, async (req, res) => {
+  try {
+    const sb = req.sb;
+    const { data: existing, error } = await sb.from("likes")
+      .select("id")
+      .eq("video_id", req.params.id)
+      .eq("user_id", req.user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (existing) {
+      const result = await sb.from("likes").delete().eq("id", existing.id);
+      if (result.error) throw result.error;
+    } else {
+      const result = await sb.from("likes").insert({
+        video_id: req.params.id,
+        user_id: req.user.id
+      });
+      if (result.error) throw result.error;
+    }
+
+    const { count } = await sb.from("likes")
+      .select("*", { count: "exact", head: true })
+      .eq("video_id", req.params.id);
+
+    res.json({ liked: !existing, likes: count || 0 });
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+// Read comments
+app.get("/api/videos/:id/comments", async (req, res) => {
+  const { data, error } = await supabase.from("comments")
+    .select("*")
+    .eq("video_id", req.params.id)
+    .order("created_at", { ascending: true });
+
+  if (error) return fail(res, error);
+  res.json(data);
+});
+
+// Add comment
+app.post("/api/videos/:id/comments", auth, async (req, res) => {
   const message = String(req.body.message || "").trim();
 
-  if (!video) return res.status(404).json({ error: "Video not found" });
   if (!message || message.length > 1000) {
     return res.status(400).json({ error: "Comment must be 1–1000 characters" });
   }
 
-  const comment = {
-    id: id(),
-    videoId: video.id,
-    userId: req.user.id,
-    creator: req.user.name,
-    message,
-    createdAt: new Date().toISOString()
-  };
+  const { data, error } = await req.sb.from("comments").insert({
+    video_id: req.params.id,
+    user_id: req.user.id,
+    comment: message
+  }).select().single();
 
-  db.comments.push(comment);
-  saveDB();
-  res.status(201).json(comment);
+  if (error) return fail(res, error);
+  res.status(201).json(data);
 });
 
-// Subscribe / Unsubscribe
-app.post("/api/channels/:userId/subscribe", auth, (req, res) => {
-  if (req.user.id === req.params.userId) {
-    return res.status(400).json({ error: "Cannot subscribe to yourself" });
+// Subscribe / unsubscribe
+app.post("/api/channels/:userId/subscribe", auth, async (req, res) => {
+  try {
+    if (req.user.id === req.params.userId) {
+      return res.status(400).json({ error: "Cannot subscribe to yourself" });
+    }
+
+    const sb = req.sb;
+    const { data: channel } = await sb.from("channels")
+      .select("id")
+      .eq("user_id", req.params.userId)
+      .maybeSingle();
+
+    if (!channel) return res.status(404).json({ error: "Channel not found" });
+
+    const { data: existing, error } = await sb.from("subscriptions")
+      .select("id")
+      .eq("subscriber_id", req.user.id)
+      .eq("channel_id", channel.id)
+      .maybeSingle();
+
+    if (error) throw error;
+
+    if (existing) {
+      const result = await sb.from("subscriptions").delete().eq("id", existing.id);
+      if (result.error) throw result.error;
+    } else {
+      const result = await sb.from("subscriptions").insert({
+        subscriber_id: req.user.id,
+        channel_id: channel.id
+      });
+      if (result.error) throw result.error;
+    }
+
+    const { count } = await sb.from("subscriptions")
+      .select("*", { count: "exact", head: true })
+      .eq("channel_id", channel.id);
+
+    res.json({ subscribed: !existing, subscribers: count || 0 });
+  } catch (error) {
+    fail(res, error);
   }
-
-  const target = db.users.find(u => u.id === req.params.userId);
-  if (!target) return res.status(404).json({ error: "Channel not found" });
-
-  const index = db.subscriptions.findIndex(
-    s => s.userId === req.user.id && s.channelId === target.id
-  );
-
-  if (index >= 0) db.subscriptions.splice(index, 1);
-  else db.subscriptions.push({ userId: req.user.id, channelId: target.id });
-
-  saveDB();
-  res.json({
-    subscribed: index < 0,
-    subscribers: db.subscriptions.filter(s => s.channelId === target.id).length
-  });
 });
 
-// Channel videos
-app.get("/api/channels/:userId", (req, res) => {
-  const user = db.users.find(u => u.id === req.params.userId);
-  if (!user) return res.status(404).json({ error: "Channel not found" });
+// Channel page
+app.get("/api/channels/:userId", async (req, res) => {
+  try {
+    const { data: channel, error } = await supabase.from("channels")
+      .select("*")
+      .eq("user_id", req.params.userId)
+      .maybeSingle();
 
-  res.json({
-    channel: safeUser(user),
-    subscribers: db.subscriptions.filter(s => s.channelId === user.id).length,
-    videos: db.videos.filter(v => v.userId === user.id)
-  });
+    if (error) throw error;
+    if (!channel) return res.status(404).json({ error: "Channel not found" });
+
+    const { data: videos, error: videoError } = await supabase.from("videos")
+      .select("*")
+      .eq("user_id", req.params.userId)
+      .order("created_at", { ascending: false });
+
+    if (videoError) throw videoError;
+
+    const { count } = await supabase.from("subscriptions")
+      .select("*", { count: "exact", head: true })
+      .eq("channel_id", channel.id);
+
+    res.json({
+      channel,
+      subscribers: count || 0,
+      videos
+    });
+  } catch (error) {
+    fail(res, error);
+  }
 });
 
-// Health check
 app.get("/", (req, res) => {
-  res.sendFile(path.join(publicDir, "index.html"));
+  res.sendFile(path.join(root, "public", "index.html"));
 });
 
-app.listen(PORT, () => {
-  console.log(`Anurag TV running on port ${PORT}`);
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Anurag TV 2 running on port ${PORT}`);
 });
