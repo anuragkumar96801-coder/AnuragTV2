@@ -13,6 +13,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_ANON_KEY;
+const YOUTUBE_API_KEY = process.env.YOUTUBE_API_KEY;
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error("Supabase environment variables are missing");
@@ -65,8 +66,59 @@ function fail(res, error) {
   res.status(400).json({ error: error.message || "Request failed" });
 }
 
+// YouTube Search
+async function getYouTubeVideos(searchText = "") {
+  if (!YOUTUBE_API_KEY) return [];
+
+  const params = new URLSearchParams({
+    part: "snippet",
+    type: "video",
+    maxResults: "12",
+    order: searchText ? "relevance" : "viewCount",
+    key: YOUTUBE_API_KEY
+  });
+
+  if (searchText) params.set("q", searchText);
+
+  const response = await fetch(
+    `https://www.googleapis.com/youtube/v3/search?${params}`
+  );
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    console.error("YouTube API error:", result.error?.message);
+    throw new Error(
+      result.error?.message || "YouTube search failed"
+    );
+  }
+
+  return (result.items || []).map(item => {
+    const videoId = item.id?.videoId;
+    const snippet = item.snippet || {};
+
+    return {
+      id: `youtube_${videoId}`,
+      youtube_id: videoId,
+      source: "youtube",
+      title: snippet.title || "YouTube Video",
+      description: snippet.description || "",
+      creator: snippet.channelTitle || "YouTube Creator",
+      thumbnail: snippet.thumbnails?.high?.url ||
+        snippet.thumbnails?.medium?.url || "",
+      url: `https://www.youtube.com/embed/${videoId}`,
+      video_type: "video",
+      views: 0
+    };
+  }).filter(video => video.youtube_id);
+}
+
 app.get("/api/status", (req, res) => {
-  res.json({ app: "Anurag TV 2", status: "online" });
+  res.json({
+    app: "Anurag TV 2",
+    status: "online",
+    youtube: Boolean(YOUTUBE_API_KEY)
+  });
 });
 
 // Signup
@@ -98,15 +150,19 @@ app.post("/api/signup", async (req, res) => {
 
     const sb = userClient(data.session.access_token);
 
-    await sb.from("profiles").upsert({
+    const profile = await sb.from("profiles").upsert({
       id: data.user.id,
       full_name: String(name).slice(0, 80)
     });
 
-    await sb.from("channels").upsert({
+    if (profile.error) throw profile.error;
+
+    const channel = await sb.from("channels").upsert({
       user_id: data.user.id,
       channel_name: String(name).slice(0, 80)
     }, { onConflict: "user_id" });
+
+    if (channel.error) throw channel.error;
 
     res.status(201).json({
       token: data.session.access_token,
@@ -136,8 +192,10 @@ app.post("/api/login", async (req, res) => {
         name: data.user.user_metadata?.full_name || "Creator"
       }
     });
-  } catch (error) {
-    res.status(401).json({ error: "Login failed. Check email and password." });
+  } catch {
+    res.status(401).json({
+      error: "Login failed. Check email and password."
+    });
   }
 });
 
@@ -153,7 +211,8 @@ app.get("/api/me", auth, async (req, res) => {
 
   res.json({
     id: req.user.id,
-    name: data?.full_name || req.user.user_metadata?.full_name || "Creator",
+    name: data?.full_name ||
+      req.user.user_metadata?.full_name || "Creator",
     email: req.user.email
   });
 });
@@ -202,14 +261,15 @@ app.post("/api/videos", auth, upload.single("video"), async (req, res) => {
       url: signed?.signedUrl,
       creator: req.user.user_metadata?.full_name || "Creator",
       views: data.views,
-      video_type: data.video_type
+      video_type: data.video_type,
+      source: "upload"
     });
   } catch (error) {
     fail(res, error);
   }
 });
 
-// Feed and search
+// Combined feed: uploaded videos + YouTube videos
 app.get("/api/videos", async (req, res) => {
   try {
     const q = String(req.query.q || "").trim();
@@ -224,7 +284,7 @@ app.get("/api/videos", async (req, res) => {
     const { data, error } = await query;
     if (error) throw error;
 
-    const videos = await Promise.all(data.map(async video => {
+    const uploadedVideos = await Promise.all((data || []).map(async video => {
       const { data: signed } = await supabase.storage
         .from("videos")
         .createSignedUrl(video.video_url, 3600);
@@ -242,10 +302,43 @@ app.get("/api/videos", async (req, res) => {
         url: signed?.signedUrl,
         creator: profile?.full_name || "Creator",
         views: video.views,
-        video_type: video.video_type
+        video_type: video.video_type,
+        source: "upload"
       };
     }));
 
+    let youtubeVideos = [];
+
+    try {
+      youtubeVideos = await getYouTubeVideos(q);
+    } catch (youtubeError) {
+      console.error("YouTube feed unavailable:", youtubeError.message);
+    }
+
+    res.json([...uploadedVideos, ...youtubeVideos]);
+  } catch (error) {
+    fail(res, error);
+  }
+});
+
+// Dedicated YouTube search
+app.get("/api/youtube/search", async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim();
+
+    if (!q) {
+      return res.status(400).json({
+        error: "Search text required"
+      });
+    }
+
+    if (!YOUTUBE_API_KEY) {
+      return res.status(503).json({
+        error: "YouTube API key is not configured"
+      });
+    }
+
+    const videos = await getYouTubeVideos(q);
     res.json(videos);
   } catch (error) {
     fail(res, error);
@@ -272,7 +365,7 @@ app.get("/api/videos/:id", async (req, res) => {
       .createSignedUrl(data.video_url, 3600);
 
     res.json({ ...data, url: signed?.signedUrl });
-  } catch (error) {
+  } catch {
     res.status(404).json({ error: "Video not found" });
   }
 });
@@ -326,7 +419,9 @@ app.post("/api/videos/:id/comments", auth, async (req, res) => {
   const message = String(req.body.message || "").trim();
 
   if (!message || message.length > 1000) {
-    return res.status(400).json({ error: "Comment must be 1–1000 characters" });
+    return res.status(400).json({
+      error: "Comment must be 1–1000 characters"
+    });
   }
 
   const { data, error } = await req.sb.from("comments").insert({
@@ -343,7 +438,9 @@ app.post("/api/videos/:id/comments", auth, async (req, res) => {
 app.post("/api/channels/:userId/subscribe", auth, async (req, res) => {
   try {
     if (req.user.id === req.params.userId) {
-      return res.status(400).json({ error: "Cannot subscribe to yourself" });
+      return res.status(400).json({
+        error: "Cannot subscribe to yourself"
+      });
     }
 
     const sb = req.sb;
@@ -352,7 +449,9 @@ app.post("/api/channels/:userId/subscribe", auth, async (req, res) => {
       .eq("user_id", req.params.userId)
       .maybeSingle();
 
-    if (!channel) return res.status(404).json({ error: "Channel not found" });
+    if (!channel) {
+      return res.status(404).json({ error: "Channel not found" });
+    }
 
     const { data: existing, error } = await sb.from("subscriptions")
       .select("id")
@@ -363,7 +462,8 @@ app.post("/api/channels/:userId/subscribe", auth, async (req, res) => {
     if (error) throw error;
 
     if (existing) {
-      const result = await sb.from("subscriptions").delete().eq("id", existing.id);
+      const result = await sb.from("subscriptions")
+        .delete().eq("id", existing.id);
       if (result.error) throw result.error;
     } else {
       const result = await sb.from("subscriptions").insert({
@@ -377,7 +477,10 @@ app.post("/api/channels/:userId/subscribe", auth, async (req, res) => {
       .select("*", { count: "exact", head: true })
       .eq("channel_id", channel.id);
 
-    res.json({ subscribed: !existing, subscribers: count || 0 });
+    res.json({
+      subscribed: !existing,
+      subscribers: count || 0
+    });
   } catch (error) {
     fail(res, error);
   }
@@ -392,7 +495,9 @@ app.get("/api/channels/:userId", async (req, res) => {
       .maybeSingle();
 
     if (error) throw error;
-    if (!channel) return res.status(404).json({ error: "Channel not found" });
+    if (!channel) {
+      return res.status(404).json({ error: "Channel not found" });
+    }
 
     const { data: videos, error: videoError } = await supabase.from("videos")
       .select("*")
