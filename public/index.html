@@ -2,160 +2,193 @@
 <!DOCTYPE html>
 <html lang="hi">
 <head>
-<link rel="stylesheet" href="style.css">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Anurag TV</title>
+<title>Anurag TV 2</title>
+<link rel="stylesheet" href="style.css">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0f0f0f;color:white;font-family:Arial,sans-serif}
-header{height:60px;background:#181818;display:flex;align-items:center;
-justify-content:space-between;padding:0 15px;position:sticky;top:0;z-index:2}
-.logo{font-size:22px;font-weight:bold;color:#ff3030}
-.search{display:flex;gap:5px}
-input{background:#252525;border:1px solid #444;color:white;padding:10px;border-radius:20px;width:145px}
+body{margin:0;background:#0f0f0f;color:white;font-family:Arial}
+header{height:60px;background:#181818;display:flex;align-items:center;justify-content:space-between;padding:10px;position:sticky;top:0;z-index:2}
+.logo{font-size:21px;font-weight:bold;color:#ff3030}
+input{background:#252525;border:1px solid #555;color:white;padding:10px;border-radius:20px;max-width:160px;width:100%}
 button{background:#ff3030;color:white;border:0;padding:10px 14px;border-radius:20px;cursor:pointer}
-nav{display:flex;justify-content:space-around;background:#181818;padding:12px 3px;
-position:fixed;bottom:0;width:100%;z-index:3}
-nav button{background:transparent;padding:8px 5px;font-size:12px}
-main{padding:15px;padding-bottom:85px}
-h2{font-size:19px}
-.chips{display:flex;gap:8px;overflow:auto;padding-bottom:12px}
-.chips button{background:#292929;white-space:nowrap}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
-.card{background:#202020;border-radius:12px;overflow:hidden}
-.thumb{height:145px;background:#303030;display:flex;align-items:center;
-justify-content:center;font-size:40px}
-.card h3{font-size:16px;margin:12px}
-.card p{color:#aaa;font-size:13px;margin:0 12px 12px}
-.shorts{display:flex;gap:12px;overflow:auto}
-.short{min-width:130px;height:190px;background:#292929;border-radius:12px;
-display:flex;align-items:center;justify-content:center;font-size:28px}
-section{margin-bottom:25px}
-#message{color:#aaa;font-size:14px}
+main{padding:15px;padding-bottom:90px}
+nav{display:flex;justify-content:space-around;background:#181818;padding:10px;position:fixed;bottom:0;width:100%;z-index:3}
+nav button{background:transparent}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
+.card{background:#202020;border-radius:12px;padding:12px;cursor:pointer}
+.thumb{height:140px;background:#303030;display:flex;align-items:center;justify-content:center;font-size:40px}
+#message{color:#aaa}
+.panel{background:#202020;padding:15px;border-radius:12px;margin:15px 0}
+.panel input{max-width:100%;width:100%;margin:6px 0}
+.hidden{display:none}
 </style>
 </head>
 <body>
 <header>
-  <div class="logo">▶ Anurag TV</div>
-  <div class="search">
-    <input id="search" placeholder="वीडियो खोजें">
-    <button onclick="searchVideos()">खोजें</button>
-  </div>
+<div class="logo">▶ Anurag TV 2</div>
+<input id="search" placeholder="वीडियो खोजें">
+<button onclick="searchVideos()">खोजें</button>
 </header>
 
 <main>
-  <div class="chips">
-    <button onclick="loadVideos()">सभी</button>
-    <button onclick="filterVideos('Music')">Music</button>
-    <button onclick="filterVideos('Education')">Education</button>
-    <button onclick="filterVideos('News')">News</button>
-    <button onclick="filterVideos('Entertainment')">Entertainment</button>
-  </div>
+<div class="panel" id="authPanel">
+<h2>खाता बनाएँ / Login</h2>
+<input id="name" placeholder="आपका नाम">
+<input id="email" type="email" placeholder="Email">
+<input id="password" type="password" placeholder="Password (कम से कम 8 अक्षर)">
+<button onclick="signup()">Signup</button>
+<button onclick="login()">Login</button>
+<p id="authMessage"></p>
+</div>
 
-  <section>
-    <h2>आपके लिए वीडियो</h2>
-    <div class="grid" id="videos"></div>
-    <p id="message"></p>
-  </section>
+<div class="panel hidden" id="uploadPanel">
+<h2>वीडियो अपलोड करें</h2>
+<input id="videoTitle" placeholder="वीडियो का नाम">
+<input id="videoDescription" placeholder="वीडियो के बारे में">
+<input id="videoFile" type="file" accept="video/*">
+<button onclick="uploadVideo()">Upload</button>
+<p id="uploadMessage"></p>
+</div>
 
-  <section>
-    <h2>Shorts</h2>
-    <div class="shorts" id="shorts">
-      <div class="short">▶</div>
-      <div class="short">▶</div>
-      <div class="short">▶</div>
-      <div class="short">▶</div>
-    </div>
-  </section>
+<h2>आपके लिए वीडियो</h2>
+<div class="grid" id="videos"></div>
+<p id="message">वीडियो लोड हो रहे हैं...</p>
 </main>
 
 <nav>
-  <button onclick="loadVideos()">⌂<br>Home</button>
-  <button onclick="showShorts()">▶<br>Shorts</button>
-  <button onclick="uploadVideo()">＋<br>Upload</button>
-  <button onclick="showProfile()">●<br>Profile</button>
+<button onclick="loadVideos()">⌂ Home</button>
+<button onclick="showShorts()">▶ Shorts</button>
+<button onclick="showUpload()">＋ Upload</button>
+<button onclick="showProfile()">● Profile</button>
 </nav>
-
-<input type="file" id="file" accept="video/*" hidden>
 
 <script>
 let allVideos=[];
+let token=localStorage.getItem("anurag_token")||"";
+
+async function signup(){
+ const name=document.getElementById("name").value.trim();
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const msg=document.getElementById("authMessage");
+ msg.textContent="कृपया प्रतीक्षा करें...";
+ try{
+  const r=await fetch("/api/signup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,email,password})});
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error||"Signup नहीं हुआ");
+  if(d.token){token=d.token;localStorage.setItem("anurag_token",token);}
+  msg.textContent=d.message||"Signup सफल!";
+  checkLogin();
+ }catch(e){msg.textContent=e.message;}
+}
+
+async function login(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const msg=document.getElementById("authMessage");
+ msg.textContent="Login हो रहा है...";
+ try{
+  const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error||"Login नहीं हुआ");
+  token=d.token;
+  localStorage.setItem("anurag_token",token);
+  msg.textContent="Login सफल!";
+  checkLogin();
+ }catch(e){msg.textContent=e.message;}
+}
+
+function checkLogin(){
+ document.getElementById("uploadPanel").classList.toggle("hidden",!token);
+}
 
 async function loadVideos(){
-  const box=document.getElementById("videos");
-  box.innerHTML="";
-  document.getElementById("message").textContent="वीडियो लोड हो रहे हैं...";
-  try{
-    const response=await fetch("/api/videos");
-    if(!response.ok) throw new Error("API unavailable");
-    allVideos=await response.json();
-    renderVideos(allVideos);
-  }catch(error){
-    document.getElementById("message").textContent=
-      "अभी कोई वीडियो उपलब्ध नहीं है।";
-  }
+ const box=document.getElementById("videos");
+ const msg=document.getElementById("message");
+ msg.textContent="वीडियो लोड हो रहे हैं...";
+ try{
+  const r=await fetch("/api/videos");
+  if(!r.ok)throw Error("वीडियो लोड नहीं हुए");
+  allVideos=await r.json();
+  renderVideos(allVideos);
+ }catch(e){msg.textContent=e.message;}
 }
 
 function renderVideos(items){
-  const box=document.getElementById("videos");
-  box.innerHTML="";
-  if(!items.length){
-    document.getElementById("message").textContent="अभी कोई वीडियो नहीं मिला।";
-    return;
-  }
-  document.getElementById("message").textContent="";
-  items.forEach(video=>{
-    const card=document.createElement("div");
-    card.className="card";
-    const thumb=document.createElement("div");
-    thumb.className="thumb";
-    thumb.textContent="▶";
-    const title=document.createElement("h3");
-    title.textContent=video.title||"Video";
-    const info=document.createElement("p");
-    info.textContent=(video.creator||"Creator")+" · "+(video.views||0)+" views";
-    card.append(thumb,title,info);
-    card.onclick=()=>playVideo(video);
-    box.append(card);
-  });
+ const box=document.getElementById("videos");
+ box.innerHTML="";
+ document.getElementById("message").textContent=items.length?"":"अभी कोई वीडियो नहीं है।";
+ items.forEach(v=>{
+  const card=document.createElement("div");
+  card.className="card";
+  const thumb=document.createElement("div");
+  thumb.className="thumb";
+  thumb.textContent="▶";
+  const title=document.createElement("h3");
+  title.textContent=v.title||"Video";
+  const info=document.createElement("p");
+  info.textContent=(v.creator||"Creator")+" · "+(v.views||0)+" views";
+  card.append(thumb,title,info);
+  card.onclick=()=>playVideo(v);
+  box.append(card);
+ });
 }
 
-function playVideo(video){
-  if(!video.url){alert("वीडियो लिंक उपलब्ध नहीं है");return;}
-  const player=document.createElement("video");
-  player.src=video.url;
-  player.controls=true;
-  player.autoplay=true;
-  player.style="width:100%;max-height:65vh";
-  const box=document.getElementById("videos");
-  box.innerHTML="";
-  box.append(player);
+function playVideo(v){
+ if(!v.url){alert("वीडियो लिंक उपलब्ध नहीं है");return;}
+ const box=document.getElementById("videos");
+ box.innerHTML="";
+ const player=document.createElement("video");
+ player.src=v.url;
+ player.controls=true;
+ player.autoplay=true;
+ player.style="width:100%;max-height:65vh";
+ box.append(player);
 }
 
 function searchVideos(){
-  const q=document.getElementById("search").value.toLowerCase();
-  renderVideos(allVideos.filter(v=>
-    (v.title+" "+v.description+" "+v.creator).toLowerCase().includes(q)
-  ));
+ const q=document.getElementById("search").value.toLowerCase();
+ renderVideos(allVideos.filter(v=>(v.title+" "+v.description+" "+v.creator).toLowerCase().includes(q)));
 }
 
-function filterVideos(category){
-  renderVideos(allVideos.filter(v=>
-    ((v.title||"")+" "+(v.description||"")).toLowerCase().includes(category.toLowerCase())
-  ));
+function showUpload(){
+ if(!token){alert("पहले Login करें");return;}
+ document.getElementById("uploadPanel").classList.remove("hidden");
+ document.getElementById("uploadPanel").scrollIntoView({behavior:"smooth"});
 }
 
-function uploadVideo(){
-  document.getElementById("file").click();
-  alert("वीडियो अपलोड के लिए Login और Upload API कनेक्शन जरूरी है।");
+async function uploadVideo(){
+ const file=document.getElementById("videoFile").files[0];
+ const title=document.getElementById("videoTitle").value.trim();
+ const description=document.getElementById("videoDescription").value.trim();
+ const msg=document.getElementById("uploadMessage");
+ if(!file||!title){msg.textContent="वीडियो और नाम चुनें";return;}
+ const form=new FormData();
+ form.append("video",file);
+ form.append("title",title);
+ form.append("description",description);
+ msg.textContent="अपलोड हो रहा है...";
+ try{
+  const r=await fetch("/api/videos",{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error||"Upload असफल");
+  msg.textContent="वीडियो अपलोड हो गया!";
+  loadVideos();
+ }catch(e){msg.textContent=e.message;}
 }
+
 function showShorts(){
-  document.getElementById("shorts").scrollIntoView({behavior:"smooth"});
+ alert("Shorts feed अभी तैयार नहीं है।");
 }
 function showProfile(){
-  alert("Profile सुविधा के लिए Login सिस्टम जोड़ना बाकी है।");
+ if(!token){alert("पहले Login करें");return;}
+ alert("आप Login हैं।");
 }
-<script src="app.js"></script>
+
+checkLogin();
+loadVideos();
+</script>
 </body>
 </html>
